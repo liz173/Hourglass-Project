@@ -1,0 +1,4 @@
+[login-debug] 2025-11-28T07:17:29+01:00 - REMOTE_ADDR=::1 POST_keys=email,password email_len=29 pass_len=10
+[login-debug] 2025-11-28T07:17:31+01:00 - REMOTE_ADDR=::1 POST_keys=email,password email_len=29 pass_len=10
+[login-debug] 2025-11-28T07:17:32+01:00 - REMOTE_ADDR=::1 POST_keys=email,password email_len=29 pass_len=10
+[login-debug] 2025-11-28T07:20:48+01:00 - REMOTE_ADDR=::1 POST_keys=email,password email_len=29 pass_len=10
