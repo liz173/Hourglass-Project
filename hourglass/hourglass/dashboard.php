@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/hydration_functions.php';
 
 // Security headers
 header('X-Content-Type-Options: nosniff');
@@ -17,6 +18,13 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = $_SESSION['user_id'];
 $user_name = $_SESSION['user_name'] ?? 'User';
+
+// Get awarded badges from session
+$awarded_badges = [];
+if (isset($_SESSION['awarded_badges'])) {
+    $awarded_badges = $_SESSION['awarded_badges'];
+    unset($_SESSION['awarded_badges']);
+}
 
 // Handle AJAX sync bottle request
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['sync_bottle'])) {
@@ -134,6 +142,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_drink'])) {
             if ($stmt->execute()) {
                 $today_total += $amount;
                 $drink_error = 'success'; // Signal success
+                
+                // Check for badge achievements
+                $badge_result = process_badges_after_drink($mysqli, $user_id, $daily_goal);
+                if (!empty($badge_result['awarded'])) {
+                    $_SESSION['awarded_badges'] = $badge_result['awarded'];
+                }
             } else {
                 $drink_error = 'Could not log drink. Please try again.';
             }
@@ -925,6 +939,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['logout'])) {
             <h1 class="header-title">Home Dashboard</h1>
             <div class="header-icon">⌛</div>
         </div>
+
+        <!-- Badge Notification Section -->
+        <?php if (!empty($awarded_badges)): ?>
+            <div style="padding: 1rem 1.2rem; background: linear-gradient(135deg, #fbbf24, #f59e0b);">
+                <div style="text-align: center; color: white; margin-bottom: 1rem;">
+                    <div style="font-weight: 700; font-size: 1.2rem; margin-bottom: 0.3rem;">🎉 ACHIEVEMENT UNLOCKED! 🎉</div>
+                </div>
+                <?php foreach ($awarded_badges as $badge): ?>
+                    <div style="background: rgba(255,255,255,0.15); border-radius: 12px; padding: 1rem; margin-bottom: 0.8rem; color: white; backdrop-filter: blur(10px);">
+                        <div style="font-weight: 700; font-size: 1rem; margin-bottom: 0.3rem;">⭐ <?php echo htmlspecialchars($badge['title'], ENT_QUOTES, 'UTF-8'); ?></div>
+                        <div style="font-size: 0.9rem; margin-bottom: 0.5rem; opacity: 0.95;">
+                            <?php echo htmlspecialchars($badge['description'], ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+                        <div style="font-weight: 700;">+<?php echo intval($badge['points']); ?> Points</div>
+                    </div>
+                <?php endforeach; ?>
+                <a href="badges.php" style="display: inline-block; background: white; color: #f59e0b; padding: 0.7rem 1.2rem; border-radius: 8px; text-decoration: none; font-weight: 700; margin-top: 0.5rem; font-size: 0.9rem;">View All Badges →</a>
+            </div>
+        <?php endif; ?>
 
         <div class="dashboard-content">
             <div class="dashboard-hero">

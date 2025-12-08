@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once 'config.php';
+require_once 'hydration_functions.php';
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -11,11 +11,12 @@ if (!isset($_SESSION['user_id'])) {
 $user_id = $_SESSION['user_id'];
 $drink_error = '';
 $drink_success = false;
+$awarded_badges = [];
 
 // Get today's hydration progress
 $today_total = 0;
-$daily_goal = 2.0;
-$stmt = $conn->prepare('SELECT SUM(amount) as total FROM hydration_logs WHERE user_id = ? AND DATE(timestamp) = CURDATE()');
+$daily_goal = 3.0;
+$stmt = $mysqli->prepare('SELECT SUM(amount) as total FROM hydration_logs WHERE user_id = ? AND DATE(timestamp) = CURDATE()');
 $stmt->bind_param('i', $user_id);
 $stmt->execute();
 $result = $stmt->get_result();
@@ -25,12 +26,12 @@ if ($row = $result->fetch_assoc()) {
 $stmt->close();
 
 // Get user settings for daily goal
-$stmt = $conn->prepare('SELECT daily_hydration_goal FROM users WHERE id = ?');
+$stmt = $mysqli->prepare('SELECT goal FROM users WHERE id = ?');
 $stmt->bind_param('i', $user_id);
 $stmt->execute();
 $result = $stmt->get_result();
 if ($row = $result->fetch_assoc()) {
-    $daily_goal = floatval($row['daily_hydration_goal']) ?: 2.0;
+    $daily_goal = floatval($row['goal']) ?: 3.0;
 }
 $stmt->close();
 
@@ -42,13 +43,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_drink'])) {
         $drink_error = 'Please enter an amount between 0 and 5 liters.';
     } else {
         // Insert into database
-        $stmt = $conn->prepare('INSERT INTO hydration_logs (user_id, amount) VALUES (?, ?)');
+        $stmt = $mysqli->prepare('INSERT INTO hydration_logs (user_id, amount) VALUES (?, ?)');
         $stmt->bind_param('id', $user_id, $amount);
         if ($stmt->execute()) {
             $drink_success = true;
             $today_total += $amount;
+            
+            // Check for badge achievements
+            $badge_result = process_badges_after_drink($mysqli, $user_id, $daily_goal);
+            $awarded_badges = $badge_result['awarded'];
+            
+            // Store awarded badges in session for display
+            if (!empty($awarded_badges)) {
+                $_SESSION['awarded_badges'] = $awarded_badges;
+            }
+            
             // Redirect to dashboard after short delay
-            header('Refresh: 1.5; url=dashboard.php');
+            header('Refresh: 2; url=dashboard.php');
         } else {
             $drink_error = 'Failed to log drink. Please try again.';
         }
@@ -171,6 +182,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_drink'])) {
 
             <?php if ($drink_success): ?>
                 <div class="success-msg">✓ Drink logged successfully! Redirecting...</div>
+                
+                <?php if (!empty($awarded_badges)): ?>
+                    <div style="margin-top: 1.5rem;">
+                        <div style="text-align: center; font-weight: 700; color: #f59e0b; margin-bottom: 1rem;">
+                            🎉 ACHIEVEMENT UNLOCKED! 🎉
+                        </div>
+                        <?php foreach ($awarded_badges as $badge): ?>
+                            <div style="background: linear-gradient(135deg, #fbbf24, #f59e0b); border-radius: 12px; padding: 1.2rem; margin-bottom: 0.8rem; color: white; box-shadow: 0 8px 24px rgba(245, 158, 11, 0.3);">
+                                <div style="font-weight: 700; font-size: 1.1rem;">⭐ <?php echo htmlspecialchars($badge['title'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                <div style="font-size: 0.9rem; margin-top: 0.4rem; opacity: 0.95;">
+                                    <?php echo htmlspecialchars($badge['description'], ENT_QUOTES, 'UTF-8'); ?>
+                                </div>
+                                <div style="font-weight: 700; margin-top: 0.6rem; font-size: 1rem;">
+                                    +<?php echo intval($badge['points']); ?> Points
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
             <?php elseif ($drink_error): ?>
                 <div class="error-msg">⚠️ <?php echo htmlspecialchars($drink_error, ENT_QUOTES, 'UTF-8'); ?></div>
             <?php endif; ?>
